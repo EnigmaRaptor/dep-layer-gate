@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dependency layers</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 system-ui,sans-serif;color:#193147;background:#f5f7fa}
+header{padding:18px 24px;background:#132d45;color:white;display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+h1{font-size:21px;margin:0} h2{font-size:16px;margin:16px 0 8px}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,30vw)}
+aside{background:white;padding:8px 20px 32px;overflow:auto;max-height:calc(100vh - 65px);position:sticky;top:0}
+article{padding:16px 24px;min-width:0}
+#map{position:relative;isolation:isolate}
+canvas{position:absolute;inset:0;pointer-events:none}
+section{border-top:1px solid #bdcbd8;padding:12px 16px 46px;min-height:140px;background:#e9eff5}
+section:nth-of-type(even){background:#f5f7fa}
+h3{font-size:13px;color:#4e687e;margin:0 0 24px}
+.nodes{display:flex;gap:32px 20px;flex-wrap:wrap;justify-content:space-evenly}
+button{font:inherit;cursor:pointer;border-radius:7px;background:white;padding:8px 12px;border:2px solid #aec0cf;
+position:relative;overflow-wrap:anywhere;color:inherit;max-width:100%;z-index:1}
+button:hover,button[aria-pressed=true]{outline:3px solid #193147;outline-offset:2px}
+.new{color:#ae1528;border-color:#cf253a}.baselined{color:#945100;border-color:#d68810}
+.blast{background:#d0f5ea}.cone{background:#dfddff}.blast.cone{background:linear-gradient(120deg,#d0f5ea 50%,#dfddff 50%)}
+p{margin:6px 0 16px} span{display:inline-block;padding:2px 6px;border-radius:4px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13px}
+td,th{padding:6px;text-align:right;border-bottom:1px solid #dde6ef}
+tr>:first-child{text-align:left} .up{background:#ffe5e7;color:#a31d31}
+#findings div{padding:8px 0;border-bottom:1px solid #dde6ef;overflow-wrap:anywhere}
+#module{overflow-wrap:anywhere} .scroll{overflow:auto}
+@media(max-width:850px){main{display:block}aside{position:static;max-height:none}}
+</style>
+<header><h1>Dependency layers</h1><div id="totals"></div></header>
+<main><article>
+<p>Select a module to trace its <span class="blast">blast radius</span> and <span class="cone">dependency cone</span>.
+Select again to clear. Arrows point to dependencies.</p>
+<p><span class="new">● New violation</span> <span class="baselined">● Baselined violation</span></p>
+<div id="map"><canvas></canvas></div>
+</article><aside>
+<h2 id="module">Module metrics</h2><div id="details">Select a module on the map.</div>
+<h2>Layer matrix</h2><p>Rows depend on columns. Pink cells point upward.</p>
+<div class="scroll"><table id="matrix"></table></div>
+<h2>Violations</h2><div id="findings"></div>
+</aside></main>
+<script id="data" type="application/json">__PAYLOAD__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const {metrics,graph,findings,ranks,edges} = JSON.parse($("data").textContent);
+const {modules,layers,totals,layer_matrix} = metrics;
+function add(parent,tag,text=""){
+  const item=document.createElement(tag);
+  item.textContent=text;
+  parent.append(item);
+  return item;
+}
+$("totals").textContent=totals.modules+" modules  ·  "+totals.edges+" edges  ·  "+findings.length+" findings  ·  "+totals.baseline_size+" baseline entries";
+const row=add($("matrix"),"tr");
+for(const label of ["From",...layers]) add(row,"th",label);
+for(const a of layers){
+  const tr=add($("matrix"),"tr");
+  add(tr,"th",a);
+  for(const b of layers){
+    const cell=layer_matrix[a][b];
+    if(cell.upward) add(tr,"td",cell.count).className="up";
+    else add(tr,"td",cell.count);
+  }
+}
+const buttons=new Map(), out=new Map(), incoming=new Map(), flags=new Map();
+let selected=null;
+for(const layer of [...layers].reverse()){
+  const band=add($("map"),"section");
+  add(band,"h3",ranks[layer]+"  /  "+layer);
+  const list=add(band,"div");
+  list.className="nodes";
+  for(const name of Object.keys(modules).filter(n=>modules[n].layer===layer)){
+    const btn=add(list,"button",name);
+    btn.onclick=()=>select(name);
+    buttons.set(name,btn);
+    out.set(name,[]); incoming.set(name,[]);
+  }
+}
+for(const [a,b] of edges){out.get(a).push(b);incoming.get(b).push(a)}
+const key=(a,b)=>JSON.stringify([a,b]);
+const shown=graph.edges.flatMap(e=>e.witnesses).concat(graph.nodes.flatMap(n=>n.internal_edges));
+for(const f of findings){
+  const names=f.modules || [f.source,f.target].filter(Boolean);
+  const desc=names.join(f.modules?", ":" → ");
+  const div=add($("findings"),"div",f.kind+" · "+desc+" ("+f.file+":"+f.line+") "+f.baseline_ids.join(", "));
+  div.className=f.status;
+  for(const n of names){
+    const btn=buttons.get(n);
+    if(btn && !btn.classList.contains("new")) btn.className=f.status;
+  }
+  for(const {source:a,target:b} of shown){
+    if(f.modules ? names.includes(a)&&names.includes(b) : a===f.source&&b===f.target){
+      if(flags.get(key(a,b))!=="new") flags.set(key(a,b),f.status);
+    }
+  }
+}
+if(!findings.length) $("findings").textContent="No violations";
+function reach(adj,start){
+  const seen=new Set([start]);
+  for(const n of seen) for(const m of adj.get(n)) seen.add(m);
+  seen.delete(start);
+  return seen;
+}
+function select(name){
+  selected=selected===name?null:name;
+  const blast=reach(incoming,name), cone=reach(out,name);
+  for(const [n,btn] of buttons){
+    btn.classList.toggle("blast",!!selected&&blast.has(n));
+    btn.classList.toggle("cone",!!selected&&cone.has(n));
+    btn.setAttribute("aria-pressed",String(selected===n));
+  }
+  $("module").textContent=selected||"Module metrics";
+  $("details").textContent=selected?"":"Select a module on the map.";
+  if(selected){
+    const table=add($("details"),"table");
+    for(const [label,value] of Object.entries(modules[name])){
+      const tr=add(table,"tr");
+      add(tr,"th",label.replaceAll("_"," "));
+      add(tr,"td",label==="instability"?value.toFixed(3):value??"—");
+    }
+  }
+  draw();
+}
+function draw(){
+  const canvas=document.querySelector("canvas"), box=$("map").getBoundingClientRect();
+  canvas.width=box.width; canvas.height=box.height;
+  const ctx=canvas.getContext("2d");
+  const rects=new Map([...buttons].map(([n,b])=>[n,b.getBoundingClientRect()]));
+  for(const {source:a,target:b} of shown){
+    const src=rects.get(a), dst=rects.get(b), same=src.top===dst.top;
+    const x=src.left-box.left+src.width/2, u=dst.left-box.left+dst.width/2;
+    const down=same?x>u:src.top<dst.top;
+    const y=(down?src.bottom:src.top)-box.top, v=(same===down?dst.bottom:dst.top)-box.top;
+    const h=same?y+(down?28:-28):(y+v)/2;
+    const status=flags.get(key(a,b));
+    ctx.strokeStyle=ctx.fillStyle=status==="new"?"#cf253a":status?"#d68810":"#58758d";
+    ctx.globalAlpha=selected&&selected!==a&&selected!==b?0.14:0.9;
+    ctx.lineWidth=status?2.5:1.4;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(x,h,u,h,u,v);ctx.stroke();
+    const dy=h>v?8:-8;
+    ctx.beginPath();ctx.moveTo(u,v);ctx.lineTo(u-4,v+dy);ctx.lineTo(u+4,v+dy);ctx.fill();
+  }
+}
+new ResizeObserver(draw).observe($("map"));
+draw();
+</script>
+</html>

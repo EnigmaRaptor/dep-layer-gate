@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dep-layer-gate"
+version = "1.0.0"
+description = "Static module dependency checks and offline architecture reports"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+dep-layer-gate = "dep_layer_gate.cli:main"
+
+[tool.setuptools]
+packages = ["dep_layer_gate"]
+
+[tool.setuptools.package-data]
+dep_layer_gate = ["report.html"]
