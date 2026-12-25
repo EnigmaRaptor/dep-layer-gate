@@ -27,25 +27,25 @@ Use an account or runner that already has read access.
 
 ### Release verification
 
-**v1.0.0 commit SHA — pending tag. SHA-256 — pending release archive.**
+**v1.0.1 commit SHA — pending tag. SHA-256 — pending release archive.**
 These are placeholders. After tagging, the release maintainer can prepare
 a source archive in the shared checkout and compute its checksum as follows.
 
 ```sh
-git rev-parse 'v1.0.0^{commit}'
-git archive --format=tar --prefix=dep-layer-gate/ -o dep-layer-gate-v1.0.0.tar v1.0.0
-sha256sum dep-layer-gate-v1.0.0.tar
+git rev-parse 'v1.0.1^{commit}'
+git archive --format=tar --prefix=dep-layer-gate/ -o dep-layer-gate-v1.0.1.tar v1.0.1
+sha256sum dep-layer-gate-v1.0.1.tar
 ```
 
 Publish that exact archive and record the checksum line including its file
-name as `dep-layer-gate-v1.0.0.sha256` in the consuming app. For another
+name as `dep-layer-gate-v1.0.1.sha256` in the consuming app. For another
 archive format, hash the actual published bytes. After downloading the
 matching archive, run the following from the app root.
 
 ```sh
-sha256sum -c dep-layer-gate-v1.0.0.sha256 &&
+sha256sum -c dep-layer-gate-v1.0.1.sha256 &&
   mkdir -p tools &&
-  tar -xf dep-layer-gate-v1.0.0.tar -C tools
+  tar -xf dep-layer-gate-v1.0.1.tar -C tools
 ```
 
 Use a clean destination. The expected checksum result is `OK`. Stop on

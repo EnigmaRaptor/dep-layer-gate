@@ -1,3 +1,4 @@
+from dep_layer_gate.tokens import tokenize
 from tests.support import Fixture
 
 
@@ -114,6 +115,56 @@ export default () => <div>Don't count require(x) here <b>{import("./b")}</b></di
         result = self.analyze()
         self.assertEqual({"a", "b"}, result.graph["page"])
         self.assertFalse(result.findings)
+
+    def test_tsx_generic_jsx_tags(self):
+        self.module("page", "src/page.tsx", """
+import {A} from "./a"
+import {B} from "./b"
+const nested = 1 < 2 && 3 > 2
+const also = left < right
+export default function Page() {
+  return (
+    <div>
+      <SegmentedToggle<ZoomedLoupeMode>
+        value={mode}
+        onChange={setMode}
+      />
+      <OpsTabList<TabId> items={items} />
+      <Pair<Key, Value> left={key} right={value}></Pair>
+      <Box<Foo<Bar>> title="nested">{require("./c")}</Box>
+      <Wrap<Map<string, List<Item>>> />
+      <Ui.Select<Mode, Option> />
+      <Fn<() => void> run={load} />
+      <Bound<T extends Mode> />
+      {import("./b")}
+    </div>
+  )
+}
+""")
+        result = self.analyze()
+        self.assertEqual({"a", "b", "c"}, result.graph["page"])
+        self.assertFalse(result.findings)
+
+    def test_tsx_generic_jsx_keeps_comparisons_and_imports(self):
+        self.module("view", "src/view.tsx", """
+import type { Mode } from "./a"
+const smaller = count < limit
+const tagged = tag < other
+export const node = <Panel>{require("./c")}</Panel>
+const load = () => import("./b")
+function identity<T>(value: T) { return value }
+const copy = <T,>(value: T) => value
+""")
+        result = self.analyze()
+        self.assertEqual({"a", "b", "c"}, result.graph["view"])
+        self.assertFalse(result.findings)
+        self.assertEqual(
+            [("word", "const"), ("word", "x"), ("symbol", "=")],
+            [(token.kind, token.value) for token in tokenize("const x = <Comp<T> />", tsx=True)])
+        self.assertEqual(
+            [("word", "const"), ("word", "x"), ("symbol", "="), ("word", "a"),
+             ("symbol", "<"), ("word", "b")],
+            [(token.kind, token.value) for token in tokenize("const x = a < b", tsx=True)])
 
     def test_unreadable(self):
         for source in ("/* open", "import('oops'", 'import "broken', "import { x ]",
