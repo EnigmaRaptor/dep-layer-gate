@@ -54,9 +54,11 @@ references, so an import can cross package or directory boundaries.
 - `tokens.py` supplies string, word and punctuation tokens with line
   numbers. It skips comments, handles quoting and checks balanced delimiters.
   For JS it also recognizes regexes and templates and distinguishes TSX
-  markup from embedded expressions. `jsts.py` recognizes static imports and
-  re-exports including type dependencies, side effects, import calls and
-  require calls, including TypeScript assignments. It applies manifest
+  markup from embedded expressions. JSX opening tags may carry TypeScript
+  type arguments, including nested lists such as `<Comp<Foo<Bar>>>`.
+  `jsts.py` recognizes static imports and re-exports including type
+  dependencies, side effects, import calls and require calls, including
+  TypeScript assignments. It applies manifest
   aliases or tsconfig paths and baseUrl, then checks file and index candidates
   for .ts, .tsx, .mts, .js, .mjs and .d.ts. A .js specifier can name TypeScript.
   Unmapped package imports are external.
